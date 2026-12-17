@@ -84,6 +84,37 @@ def test_params_walk_the_mro_for_kwargs_forwarding() -> None:
     assert "retries" not in params
 
 
+def test_blocks_from_module_skips_deprecated_operators(monkeypatch: pytest.MonkeyPatch) -> None:
+    import sys
+    import types
+
+    class FakeBaseOperator:
+        def __init__(self, **kwargs) -> None: ...
+
+    class FreshOperator(FakeBaseOperator):
+        """Do the thing."""
+
+    class LegacyOperator(FakeBaseOperator):
+        """Deprecated. Use FreshOperator instead."""
+
+    fake_airflow = types.ModuleType("airflow")
+    fake_models = types.ModuleType("airflow.models")
+    fake_models.BaseOperator = FakeBaseOperator
+    fake_airflow.models = fake_models
+    monkeypatch.setitem(sys.modules, "airflow", fake_airflow)
+    monkeypatch.setitem(sys.modules, "airflow.models", fake_models)
+
+    module = types.ModuleType("fake.provider.operators.mod")
+    for klass in (FreshOperator, LegacyOperator):
+        klass.__module__ = module.__name__
+        setattr(module, klass.__name__, klass)
+    monkeypatch.setitem(sys.modules, module.__name__, module)
+
+    blocks = catalog._blocks_from_module(module.__name__, "fake provider")
+
+    assert [b.class_name for b in blocks] == ["FreshOperator"]
+
+
 def test_provider_blocks_empty_without_airflow() -> None:
     catalog._provider_cache = None
     assert catalog.provider_blocks() == []
