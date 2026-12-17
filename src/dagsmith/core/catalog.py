@@ -239,6 +239,12 @@ def _short_provider_name(package: str) -> str:
     return package.removeprefix("apache-airflow-providers-").replace("-", " ")
 
 
+def _is_deprecated_operator(klass: type) -> bool:
+    """Airflow marks deprecated operators with a leading ``Deprecated.`` docstring line."""
+    doc = inspect.getdoc(klass) or ""
+    return doc.lstrip().lower().startswith("deprecated")
+
+
 def _blocks_from_module(module_name: str, category: str) -> list[BlockDef]:
     from airflow.models import BaseOperator
 
@@ -252,6 +258,7 @@ def _blocks_from_module(module_name: str, category: str) -> list[BlockDef]:
             or name.startswith("_")
             or inspect.isabstract(obj)
             or name in _BUILTIN_CLASS_NAMES
+            or _is_deprecated_operator(obj)
         ):
             continue
         doc = inspect.getdoc(obj) or ""
